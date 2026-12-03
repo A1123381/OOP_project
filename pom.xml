@@ -30,6 +30,7 @@
         <javafx.version>21.0.5</javafx.version>
         <tess4j.version>5.13.0</tess4j.version>
         <pdfbox.version>3.0.3</pdfbox.version>
+        <zxing.version>3.5.3</zxing.version>
 
         <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
@@ -85,6 +86,11 @@
                 <groupId>org.openjfx</groupId>
                 <artifactId>javafx-controls</artifactId>
                 <version>${javafx.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>core</artifactId>
+                <version>${zxing.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.fasterxml.jackson</groupId>

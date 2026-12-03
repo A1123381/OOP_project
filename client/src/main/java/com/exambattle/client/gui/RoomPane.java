@@ -75,6 +75,8 @@ final class RoomPane {
     private final ListView<UserInfo> players = new ListView<>();
     private final Button kick = new Button("移出玩家");
     private final Button endGame = new Button("結束競賽");
+    /** 房主看到的手機加入 QR Code（D-046）。 */
+    private final QrCodeView qr = new QrCodeView();
 
     // 房主的設定
     private final ComboBox<ExamSummary> exam = new ComboBox<>();
@@ -128,7 +130,7 @@ final class RoomPane {
                     return;
                 }
                 RoomState r = state.roomProperty().get();
-                String text = user.displayName() + "（" + user.username() + "）";
+                String text = user.displayName() + (Protocol.isGuest(user.userId()) ? "（訪客）" : "（" + user.username() + "）");
                 if (r != null && r.ownerUserId() == user.userId()) {
                     text += "【房主】";
                 }
@@ -147,7 +149,7 @@ final class RoomPane {
         });
         players.getSelectionModel().selectedItemProperty().addListener((obs, a, b) -> updateControls());
         VBox left = MainView.titled("房間玩家", players);
-        left.getChildren().add(kick);
+        left.getChildren().addAll(kick, qr.root());
 
         root.setTop(top);
         root.setLeft(left);
@@ -198,6 +200,8 @@ final class RoomPane {
         kick.setDisable(playing || selected == null || isMe(selected));
         endGame.setVisible(owner && playing);
         endGame.setManaged(owner && playing);
+        // 競賽中不能加入，只在等待時顯示
+        qr.show(owner && !playing ? r.joinUrl() : null, r == null ? null : r.roomCode());
     }
 
     private void leave() {

@@ -69,6 +69,16 @@ class ClientStateTest {
     }
 
     @Test
+    void joinUrlSurvivesPlayerChanges() {
+        String url = "http://192.168.1.20:8080/join/K7M2XQ";
+        push(MessageType.LOGIN_OK, new LoginOk(ALICE, List.of()));
+        push(MessageType.ROOM_STATE, new RoomState("K7M2XQ", 1, 50, List.of(ALICE), false, url));
+        push(MessageType.ROOM_PLAYER_JOINED, new RoomPlayerJoined("K7M2XQ", BOB));
+        push(MessageType.ROOM_PLAYER_LEFT, new RoomPlayerLeft("K7M2XQ", BOB, RoomLeaveReason.LEFT));
+        assertEquals(url, state.roomProperty().get().joinUrl(), "玩家進出後仍保留手機加入網址（D-046）");
+    }
+
+    @Test
     void chatHistoryIsBounded() {
         push(MessageType.LOGIN_OK, new LoginOk(ALICE, List.of()));
         for (int i = 0; i < ClientState.MAX_CHAT_LINES + 50; i++) {

@@ -78,7 +78,7 @@ public final class MessageFormatter {
                 yield "* 伺服器結束連線" + (reason == null ? "" : "（" + reason + "）");
             }
             // 請求類型，以及由題庫畫面自行顯示的回應
-            case HELLO, PING, PONG, REGISTER, LOGIN, CREATE_ROOM, JOIN_ROOM, LEAVE_ROOM, GET_ROOM,
+            case HELLO, PING, PONG, REGISTER, LOGIN, GUEST_LOGIN, CREATE_ROOM, JOIN_ROOM, LEAVE_ROOM, GET_ROOM,
                  LIST_SUBJECTS, SUBJECTS, CREATE_SUBJECT, SUBJECT_SAVED, LIST_EXAMS, EXAMS, GET_EXAM, EXAM_DETAIL,
                  CREATE_EXAM, UPDATE_EXAM, EXAM_SAVED, DELETE_EXAM, EXAM_DELETED, ADD_QUESTION, UPDATE_QUESTION,
                  QUESTION_SAVED, DELETE_QUESTION, QUESTION_DELETED, REORDER_QUESTIONS, IMPORT_QUESTIONS, IMPORT_DONE,

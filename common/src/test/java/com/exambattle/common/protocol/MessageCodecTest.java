@@ -5,6 +5,7 @@ import com.exambattle.common.protocol.payload.ClientLeftPayload;
 import com.exambattle.common.protocol.payload.HelloPayload;
 import com.exambattle.common.protocol.payload.LeaveReason;
 import com.exambattle.common.protocol.payload.LoginRequest;
+import com.exambattle.common.protocol.payload.RoomState;
 import com.exambattle.common.protocol.payload.UserInfo;
 import org.junit.jupiter.api.Test;
 
@@ -125,5 +126,26 @@ class MessageCodecTest {
         assertTrue(MessageType.BYE.isClientSendable());
         assertTrue(MessageType.JOIN_ROOM.isClientSendable());
         assertFalse(MessageType.ROOM_STATE.isClientSendable());
+        assertTrue(MessageType.GUEST_LOGIN.isClientSendable());
+    }
+
+    @Test
+    void roomStateJoinUrlIsOptional() throws Exception {
+        // v0.10 以前的 ROOM_STATE 沒有 joinUrl（D-046）
+        String old = "{\"type\":\"ROOM_STATE\",\"requestId\":null,\"payload\":{\"roomCode\":\"K7M2XQ\",\"ownerUserId\":5,"
+                + "\"maxPlayers\":50,\"players\":[{\"userId\":5,\"username\":\"bob\",\"displayName\":\"Bob\"}]}}";
+        RoomState decoded = MessageCodec.decode(old).payloadAs(RoomState.class);
+        assertNull(decoded.joinUrl());
+        assertFalse(decoded.playing());
+
+        RoomState withUrl = new RoomState("K7M2XQ", 5, 50, java.util.List.of(), false, "http://exam.test/join/K7M2XQ");
+        assertEquals(withUrl, MessageCodec.decode(MessageCodec.encode(Message.of(MessageType.ROOM_STATE, null, withUrl)))
+                .payloadAs(RoomState.class));
+    }
+
+    @Test
+    void negativeUserIdIsGuest() {
+        assertTrue(Protocol.isGuest(-1));
+        assertFalse(Protocol.isGuest(1));
     }
 }

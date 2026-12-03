@@ -1,6 +1,7 @@
 package com.exambattle.server;
 
 import com.exambattle.server.dao.Repositories;
+import com.exambattle.server.web.WebServer;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -18,6 +19,7 @@ import java.util.logging.Logger;
 
 /**
  * Exam Battle 的 Socket 伺服器：接受連線，每條連線交給一個 {@link ClientHandler}（virtual thread）。
+ * 設定了手機網頁（{@link ServerConfig#web()}）時，另外啟動 {@link WebServer}，兩者共用房間與競賽（D-046）。
  */
 public final class ChatServer implements AutoCloseable {
 
@@ -30,6 +32,7 @@ public final class ChatServer implements AutoCloseable {
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
 
     private ServerSocket serverSocket;
+    private WebServer webServer;
     private volatile boolean running;
 
     public ChatServer(ServerConfig config, Repositories repos) {
@@ -47,6 +50,16 @@ public final class ChatServer implements AutoCloseable {
             throw new IllegalStateException("伺服器已啟動");
         }
         serverSocket = new ServerSocket(config.port());
+        if (config.web() != null) {
+            try {
+                webServer = new WebServer(config.web(), context);
+                webServer.start();
+            } catch (IOException | RuntimeException e) {
+                serverSocket.close();
+                throw e;
+            }
+            context.rooms().setJoinUrlBase(webServer.publicUrl());
+        }
         running = true;
         context.images().startCleanup();
         Thread.ofPlatform().name("accept-" + port()).start(this::acceptLoop);
@@ -56,6 +69,16 @@ public final class ChatServer implements AutoCloseable {
     /** 實際監聽的埠號（設定為 0 時由系統挑選）。 */
     public int port() {
         return serverSocket.getLocalPort();
+    }
+
+    /** 手機網頁實際監聽的埠號；沒有開手機網頁時為 -1。 */
+    public int webPort() {
+        return webServer == null ? -1 : webServer.port();
+    }
+
+    /** 手機加入網址的前綴（例如 http://192.168.1.20:8080）；沒有開手機網頁時為 null。 */
+    public String webUrl() {
+        return webServer == null ? null : webServer.publicUrl();
     }
 
     /** 已登入的使用者數量。 */
@@ -113,6 +136,9 @@ public final class ChatServer implements AutoCloseable {
             LOG.log(Level.WARNING, "關閉 ServerSocket 失敗", e);
         }
         connections.forEach(ClientHandler::shutdown);
+        if (webServer != null) {
+            webServer.close();
+        }
         context.games().close();
         context.images().close();
         executor.shutdown();

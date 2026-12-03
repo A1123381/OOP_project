@@ -173,14 +173,14 @@ public final class ClientState {
         List<UserInfo> players = new ArrayList<>(current.players());
         change.accept(players);
         room.set(new RoomState(current.roomCode(), current.ownerUserId(), current.maxPlayers(), List.copyOf(players),
-                current.playing()));
+                current.playing(), current.joinUrl()));
     }
 
     private void setPlaying(boolean playing) {
         RoomState current = room.get();
         if (current != null) {
             room.set(new RoomState(current.roomCode(), current.ownerUserId(), current.maxPlayers(), current.players(),
-                    playing));
+                    playing, current.joinUrl()));
         }
     }
 

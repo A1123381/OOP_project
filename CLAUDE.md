@@ -68,6 +68,12 @@
   - 自動截取圖片選項（選項記號座標 → 200 DPI 截圖），框選、選檔、貼上剪貼簿；草稿 v4（D-045）
   - 練習、競賽、結果、錯題本、題庫預覽顯示圖片
 
+- 手機掃碼加入競賽（D-046），已實作，**待專案主持人確認**（分支 `A1123380/qr-join`）。內容包括：
+  - 伺服器 `web` 套件：JDK 內建 HttpServer、HTTP POST＋SSE、`WebSession` 實作 `Session`；有 `config/web.properties` 才啟動
+  - 協定 v0.11：`GUEST_LOGIN`（只有手機網頁）、`NICKNAME_TAKEN`、`RoomState.joinUrl`；訪客 `userId` 為負數、不寫錯題本
+  - 手機網頁 `server/src/main/resources/com/exambattle/server/web/mobile.html`（單檔，不載入外部資源）
+  - 客戶端：房主畫面顯示 QR Code（ZXing core，唯一新增的套件）
+
 **1.0.0 已發行**（D-042）：發行版在 `dist/exam-battle-1.0.0/` 與 `dist/exam-battle-1.0.0.zip`（不進版本控制）。所有規劃的階段都已完成；之後的工作由使用者決定。
 
 階段推進規則：每個階段完成後停下，提供測試方法與預期結果，等使用者確認再進入下一階段。

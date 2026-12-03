@@ -1,6 +1,8 @@
-# Exam Battle 通訊協定（v0.10）
+# Exam Battle 通訊協定（v0.11）
 
 狀態：**第八階段實作版**（第四階段多人競賽延後，見 DECISIONS.md D-022；第六階段沒有協定變動）。擁有者：architect。變更須同步記錄於 DECISIONS.md。
+
+v0.11 相對 v0.10：手機網頁加入競賽（D-046）。新增手機網頁的傳輸方式（第 1.1 節）、`GUEST_LOGIN`（第 3.2 節，只有手機網頁可用）與錯誤碼 `NICKNAME_TAKEN`；`ROOM_STATE` 加上 `joinUrl`；`userId` 為負數表示訪客，訪客的 `GAME_OVER.wrongAdded` 為 0。Socket 的訊息格式不變，新欄位都可以省略。
 
 v0.10 相對 v0.9：題目圖片（D-043、D-044）。新增 `UPLOAD_IMAGE`／`IMAGE_SAVED`、`GET_IMAGE`／`IMAGE`（第 3.9 節）與錯誤碼 `IMAGE_NOT_FOUND`、`IMAGE_INVALID`；`QuestionData` 加上 `imageId`、`passageImageId`，`OptionData`、`PracticeOption` 加上 `imageId`，`PracticeQuestion` 加上 `imageId`、`passageImageId`；`UPDATE_GROUP`、`GROUP_SAVED` 加上 `imageId`；`IMPORT_QUESTIONS` 加上 `groupImageIds`；題目文字或題幹圖至少一個、選項文字或選項圖至少一個；單行上限調為 2,097,152 字元。新欄位都可以省略，舊的請求格式仍然有效。
 
@@ -30,6 +32,22 @@ v0.3 相對 v0.2 的破壞性變更：
 - 預設埠號：`5555`（可由啟動參數覆寫）。
 - **注意：** 目前未加密，密碼以明文傳送，只適合在受信任的網路使用（見 DECISIONS.md D-014）。
 
+### 1.1 手機網頁（v0.11）
+
+設定 `config/web.properties` 後，伺服器另外開一個 HTTP 埠號給手機瀏覽器使用（D-046）。訊息格式與第 2 節相同，只是改用 HTTP 傳送：
+
+| 請求 | 用途 |
+|---|---|
+| `GET /`、`GET /join/{房間代碼}` | 手機網頁（HTML） |
+| `POST /api/open` | 開一條手機連線，回 `{"token":"<32 個十六進位字元>"}`；連線數已滿回 503 |
+| `GET /api/events?token=…` | SSE（`text/event-stream`）：伺服器送出的每則訊息是一個 `data: <JSON>` 事件；每 15 秒送一行註解當作心跳 |
+| `POST /api/send?token=…` | 本文是一則訊息（第 2 節的 JSON，最多 64 KB），回 204；回應從 SSE 送回 |
+
+- `token` 不存在或連線已結束時，`/api/events`、`/api/send` 回 404，網頁應重新 `open`。
+- 手機連線**不需要** `HELLO`。可以送出：`PING`、`PONG`、`BYE`、`LOGIN`、`GUEST_LOGIN`、`JOIN_ROOM`、`LEAVE_ROOM`、`GET_ROOM`、`SUBMIT_ANSWER`、`GET_IMAGE`；其他類型回 `UNKNOWN_TYPE`。
+- SSE 斷線後，網頁可以用同一個 `token` 重新連 `/api/events`；這段期間的訊息會先暫存。超過 30 秒沒有重新連上（或從未連上），視為斷線（`DISCONNECTED`），離開房間的流程與 Socket 斷線相同。
+- 網頁重新連上後應送 `GET_ROOM` 重新取得房間狀態。
+
 ## 2. 訊息格式
 
 ```json
@@ -52,7 +70,7 @@ v0.3 相對 v0.2 的破壞性變更：
 {"userId":12,"username":"alice","displayName":"Alice"}
 ```
 
-`userId` 為資料庫中的使用者編號（整數）。
+`userId` 為資料庫中的使用者編號（整數）。**負數表示訪客**（v0.11）：只在手機網頁以暱稱加入，`username` 為 `guest-N`，不存在資料庫中。
 
 ### 連線狀態
 
@@ -113,6 +131,16 @@ v0.3 相對 v0.2 的破壞性變更：
 - `online`：其他已登入的使用者。
 - 登入後位於**大廳**。
 
+#### GUEST_LOGIN（C → S，只有手機網頁）／LOGIN_OK（S → C）（v0.11）
+```json
+{"type":"GUEST_LOGIN","requestId":"w-1","payload":{"nickname":"小明"}}
+{"type":"LOGIN_OK","requestId":"w-1","payload":{"user":{"userId":-3,"username":"guest-3","displayName":"小明"},"online":[],"admin":false}}
+```
+- 以訪客身分登入（D-046）：`nickname` 去除前後空白後 1–32 字元，不可含控制字元，否則回 `INVALID_PAYLOAD`。
+- 訪客不出現在大廳名單（不送 `CLIENT_JOINED`），之後只能 `JOIN_ROOM`、作答與取圖。
+- 已用帳號登入回 `ALREADY_LOGGED_IN`。訪客不在房間時可以再送一次 `GUEST_LOGIN` 改暱稱（`userId` 不變）；在房間內回 `ALREADY_IN_ROOM`。
+- Socket 連線送出 `GUEST_LOGIN` 回 `UNKNOWN_TYPE`。
+
 #### CLIENT_JOINED／CLIENT_LEFT（S → 其他已登入者）
 ```json
 {"type":"CLIENT_JOINED","requestId":null,"payload":{"userId":12,"username":"alice","displayName":"Alice"}}
@@ -137,7 +165,7 @@ v0.3 相對 v0.2 的破壞性變更：
 ```
 - `roomCode` 不分大小寫，前後空白會被去除。
 - 成功時回 `ROOM_STATE`，並對房內其他人送 `ROOM_PLAYER_JOINED`。
-- 錯誤：`ROOM_NOT_FOUND`、`ROOM_FULL`、`ALREADY_IN_ROOM`、`GAME_IN_PROGRESS`（競賽進行中不能加入）。
+- 錯誤：`ROOM_NOT_FOUND`、`ROOM_FULL`、`ALREADY_IN_ROOM`、`GAME_IN_PROGRESS`（競賽進行中不能加入）、`NICKNAME_TAKEN`（v0.11：訪客的暱稱與房內其他玩家的顯示名稱相同，不分大小寫）。
 
 #### ROOM_STATE（S → C）
 ```json
@@ -146,6 +174,7 @@ v0.3 相對 v0.2 的破壞性變更：
 - `roomCode`：6 碼，字元取自 `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`，在進行中的房間內唯一。
 - `players` 依加入順序排列。
 - `playing`（v0.8）：競賽進行中為 `true`。
+- `joinUrl`（v0.11）：手機加入網址 `<web.publicUrl>/join/<roomCode>`，房主的客戶端把它顯示成 QR Code；伺服器沒有開手機網頁時為 `null`。
 
 #### GET_ROOM（C → S）
 重新取得自己所在房間的 `ROOM_STATE`（顯示房間玩家）。不在房間回 `NOT_IN_ROOM`。
@@ -380,7 +409,7 @@ GAME_OVER       {"gameId":"…","title":"期中考","reason":"FINISHED","questio
 - `QUESTION_RESULT.you` 與 `GAME_OVER.wrongAdded` 每位玩家各自不同；`leaderboard` 依總分排序，同分同名次，只列仍在房間的玩家。
 - 計分：本題 `points` = 1000 × `score`（多選依學測規則部分給分）＋連續答對加成（第 2 題起每題 +100，最多 +500，只在全對時）。
 - `GAME_OVER.reason`：`FINISHED` | `ENDED_BY_OWNER`。`questionsPlayed` 為已公布結果的題數。
-- 競賽結束時，每位玩家沒有全對的題目加入錯題本；不寫入練習紀錄。
+- 競賽結束時，每位玩家沒有全對的題目加入錯題本；不寫入練習紀錄。訪客（`userId` 為負數，v0.11）沒有錯題本，`wrongAdded` 為 0。
 - 競賽中：不能加入房間、不能移出玩家；玩家離開後不再出現在排行榜。房主離開或斷線時房間解散（`ROOM_CLOSED`），競賽中止，不送 `GAME_OVER`。
 
 ### 3.9 題目圖片（v0.10）
@@ -418,6 +447,7 @@ GAME_OVER       {"gameId":"…","title":"期中考","reason":"FINISHED","questio
 | `NOT_IN_ROOM` | 不在任何房間 | 否 |
 | `NOT_ROOM_OWNER` | 只有房主可以這麼做（開始／結束競賽、移出玩家） | 否 |
 | `PLAYER_NOT_FOUND` | 房間裡沒有這位玩家 | 否 |
+| `NICKNAME_TAKEN` | 訪客的暱稱與房內其他玩家的顯示名稱相同（v0.11） | 否 |
 | `SUBJECT_NOT_FOUND` | 分類不存在 | 否 |
 | `SUBJECT_EXISTS` | 分類名稱已存在 | 否 |
 | `EXAM_NOT_FOUND` | 考卷不存在 | 否 |

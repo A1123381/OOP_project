@@ -19,6 +19,8 @@ public enum MessageType {
     REGISTER_OK(false),
     LOGIN(true),
     LOGIN_OK(false),
+    /** 手機網頁的訪客登入（v0.11）；Socket 連線送出時回 UNKNOWN_TYPE。 */
+    GUEST_LOGIN(true),
     CLIENT_JOINED(false),
     CLIENT_LEFT(false),
 

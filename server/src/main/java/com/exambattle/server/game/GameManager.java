@@ -275,7 +275,7 @@ public final class GameManager implements RoomManager.Listener, AutoCloseable {
             for (Game.Player p : game.present()) {
                 p.session.send(Message.of(MessageType.GAME_OVER, p.session == requester ? requestId : null,
                         new GameOver(game.id, game.title, reason, game.questions.size(), game.played, board,
-                                p.wrong.size())));
+                                Protocol.isGuest(p.user.userId()) ? 0 : p.wrong.size())));
             }
             saveWrongs(game);
         }
@@ -289,11 +289,12 @@ public final class GameManager implements RoomManager.Listener, AutoCloseable {
         game.room.setPlaying(false);
     }
 
-    /** 錯題本在鎖外寫入；包含中途離開的玩家已公布結果的題目。 */
+    /** 錯題本在鎖外寫入；包含中途離開的玩家已公布結果的題目。訪客不寫入。 */
     private void saveWrongs(Game game) {
         Instant now = clock.instant();
         for (Game.Player p : game.players.values()) {
-            if (p.wrong.isEmpty()) {
+            // 訪客（手機網頁以暱稱加入）沒有錯題本（D-046）
+            if (p.wrong.isEmpty() || Protocol.isGuest(p.user.userId())) {
                 continue;
             }
             long userId = p.user.userId();

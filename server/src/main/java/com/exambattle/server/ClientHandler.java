@@ -170,6 +170,8 @@ final class ClientHandler implements Runnable, Session {
                     requireWelcomed(message);
                     context.auth().login(this, message);
                 }
+                case GUEST_LOGIN -> sendError(message.requestId(), ErrorCode.UNKNOWN_TYPE,
+                        "只有手機網頁可以用暱稱加入");
                 case CREATE_ROOM, JOIN_ROOM, LEAVE_ROOM, GET_ROOM, KICK_PLAYER -> {
                     requireLoggedIn(message);
                     context.roomHandler().handle(this, type.get(), message);

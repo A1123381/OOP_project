@@ -3,6 +3,7 @@ package com.exambattle.server.room;
 import com.exambattle.common.protocol.ErrorCode;
 import com.exambattle.common.protocol.Message;
 import com.exambattle.common.protocol.MessageType;
+import com.exambattle.common.protocol.Protocol;
 import com.exambattle.common.protocol.ProtocolException;
 import com.exambattle.common.protocol.payload.LeftRoom;
 import com.exambattle.common.protocol.payload.RoomCloseReason;
@@ -48,6 +49,8 @@ public final class RoomManager {
     private final int maxPlayers;
     private final Map<String, Room> rooms = new HashMap<>();
     private final Map<Long, Room> roomByUser = new HashMap<>();
+    /** 手機加入網址的前綴（例如 http://192.168.1.20:8080），沒有開手機網頁時為 null（D-046）。 */
+    private String joinUrlBase;
 
     public RoomManager(Object lock, RoomCodeGenerator codes, int maxPlayers) {
         this.lock = lock;
@@ -62,11 +65,19 @@ public final class RoomManager {
         }
     }
 
+    /** 設定手機加入網址的前綴；只在啟動時呼叫一次，之後建立的房間會在 ROOM_STATE 帶 joinUrl。 */
+    public void setJoinUrlBase(String base) {
+        synchronized (lock) {
+            this.joinUrlBase = base;
+        }
+    }
+
     /** 建立房間，建立者為房主；回覆 ROOM_STATE。 */
     public void create(Session session, String requestId) throws ProtocolException {
         synchronized (lock) {
             requireNotInRoom(session, requestId);
-            Room room = new Room(codes.next(rooms::containsKey), session, maxPlayers);
+            String code = codes.next(rooms::containsKey);
+            Room room = new Room(code, session, maxPlayers, joinUrlBase == null ? null : joinUrlBase + "/join/" + code);
             rooms.put(room.code(), room);
             roomByUser.put(userId(session), room);
             session.send(Message.of(MessageType.ROOM_STATE, requestId, room.state()));
@@ -87,6 +98,11 @@ public final class RoomManager {
             }
             if (room.isFull()) {
                 throw new ProtocolException(ErrorCode.ROOM_FULL, "房間 " + code + " 已滿", requestId);
+            }
+            // 訪客只有暱稱，同一個房間不能重複，排行榜才分得出是誰（D-046）
+            if (Protocol.isGuest(userId(session)) && room.hasDisplayName(session.user().displayName())) {
+                throw new ProtocolException(ErrorCode.NICKNAME_TAKEN,
+                        "房間裡已經有人叫「" + session.user().displayName().strip() + "」，請換一個暱稱", requestId);
             }
             Message joined = Message.of(MessageType.ROOM_PLAYER_JOINED, null,
                     new RoomPlayerJoined(code, session.user()));

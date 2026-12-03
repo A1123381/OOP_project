@@ -15,13 +15,16 @@ public final class Room {
     private final String code;
     private final long ownerUserId;
     private final int maxPlayers;
+    /** 手機加入網址（D-046）；沒有開手機網頁時為 null。 */
+    private final String joinUrl;
     private final Map<Long, Session> players = new LinkedHashMap<>();
     private boolean playing;
 
-    Room(String code, Session owner, int maxPlayers) {
+    Room(String code, Session owner, int maxPlayers, String joinUrl) {
         this.code = code;
         this.ownerUserId = owner.user().userId();
         this.maxPlayers = maxPlayers;
+        this.joinUrl = joinUrl;
         players.put(ownerUserId, owner);
     }
 
@@ -63,6 +66,12 @@ public final class Room {
         players.remove(session.user().userId());
     }
 
+    /** 房內是否已有人使用這個顯示名稱（不分大小寫、忽略前後空白）。 */
+    boolean hasDisplayName(String name) {
+        String wanted = name.strip();
+        return players.values().stream().anyMatch(s -> s.user().displayName().strip().equalsIgnoreCase(wanted));
+    }
+
     /** 目前的玩家，依加入順序排列。 */
     public List<Session> members() {
         return new ArrayList<>(players.values());
@@ -70,6 +79,6 @@ public final class Room {
 
     public RoomState state() {
         List<UserInfo> infos = players.values().stream().map(Session::user).toList();
-        return new RoomState(code, ownerUserId, maxPlayers, infos, playing);
+        return new RoomState(code, ownerUserId, maxPlayers, infos, playing, joinUrl);
     }
 }

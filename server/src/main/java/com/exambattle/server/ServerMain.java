@@ -5,11 +5,12 @@ import com.exambattle.server.dao.DataAccessException;
 import com.exambattle.server.dao.Database;
 import com.exambattle.server.dao.DbConfig;
 import com.exambattle.server.dao.Repositories;
+import com.exambattle.server.web.WebConfig;
 
 import java.io.IOException;
 
 /**
- * 伺服器進入點。資料庫設定見 docs/DATABASE.md。
+ * 伺服器進入點。資料庫設定見 docs/DATABASE.md；有 config/web.properties 時另外開手機網頁（D-046）。
  *
  * <pre>java -jar server/target/server-1.0.0.jar [port]</pre>
  */
@@ -42,9 +43,29 @@ public final class ServerMain {
             return;
         }
 
-        ChatServer server = new ChatServer(ServerConfig.defaults().withPort(port), Repositories.jdbc(database));
+        WebConfig web;
+        try {
+            web = WebConfig.load(WebConfig.DEFAULT_FILE).orElse(null);
+            if (web != null && web.port() == port) {
+                throw new IllegalStateException("web.port 不能和伺服器埠號 " + port + " 相同");
+            }
+        } catch (IllegalStateException e) {
+            System.err.println("手機網頁設定錯誤：" + e.getMessage());
+            System.err.println("請檢查 " + WebConfig.DEFAULT_FILE + "（可參考 config/web.properties.example），或刪除它以關閉手機網頁。");
+            System.exit(1);
+            return;
+        }
+
+        ChatServer server = new ChatServer(ServerConfig.defaults().withPort(port).withWeb(web),
+                Repositories.jdbc(database));
         server.start();
         Runtime.getRuntime().addShutdownHook(new Thread(server::close, "shutdown"));
         System.out.println("Exam Battle 伺服器已啟動，埠號 " + server.port() + "，按 Ctrl+C 結束。");
+        if (server.webUrl() != null) {
+            System.out.println("手機網頁已啟動，埠號 " + server.webPort() + "，加入網址 " + server.webUrl());
+            if (web.publicUrl() == null) {
+                System.out.println("（網址是自動偵測的；手機連不到時，請在 " + WebConfig.DEFAULT_FILE + " 設定 web.publicUrl）");
+            }
+        }
     }
 }

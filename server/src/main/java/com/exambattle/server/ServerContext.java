@@ -22,8 +22,9 @@ import java.time.Clock;
 
 /**
  * 伺服器共用的狀態與訊息處理器。registry 與 rooms 共用同一把鎖（見 DECISIONS.md D-008）。
+ * Socket 連線（{@link ClientHandler}）與手機網頁連線（{@code web} 套件，D-046）共用同一份。
  */
-record ServerContext(Object lock, ClientRegistry registry, RoomManager rooms,
+public record ServerContext(Object lock, ClientRegistry registry, RoomManager rooms,
                      AuthHandler auth, RoomHandler roomHandler, ChatHandler chat, BankHandler bank,
                      PracticeHandler practice, GameManager games, GameHandler game, ImageService images) {
 
@@ -44,7 +45,7 @@ record ServerContext(Object lock, ClientRegistry registry, RoomManager rooms,
     }
 
     /** 連線結束：清除進行中的練習，先離開房間（通知同房的人），再離線（通知所有已登入者）。 */
-    void disconnect(Session session, LeaveReason reason) {
+    public void disconnect(Session session, LeaveReason reason) {
         if (session.user() != null) {
             practice.discard(session.user().userId());
         }

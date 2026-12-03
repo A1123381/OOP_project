@@ -393,3 +393,21 @@
   - 有一列的高度太小（看起來是文字選項）就不截圖。截不到時留給使用者框選或自備圖片。
   - 題幹圖與題組文章圖的位置難以只靠格式判斷，不自動截取，只提供人工框選與自備圖片。
   - 自動截圖只是草稿，一律可以重新框選、換圖或移除。
+
+## D-046 手機網頁加入競賽（QR Code，協定 v0.11）
+- 日期：2026-11-20　狀態：已實作，待專案主持人確認（協作者提出；使用者選擇「訪客不存錯題本」「手機只登入不註冊」「伺服器放在學校主機、學生用校園 Wi-Fi」「盡量少改專案」）
+- 背景：需求 3.6 只寫「其他使用者輸入代碼加入」，D-017 選了 JavaFX 桌面版。上課時要讓學生用手機掃碼直接加入競賽；手機不能執行 JavaFX，瀏覽器也不能直接連 TCP Socket。
+- 決定：
+  - JavaFX 仍是主要客戶端。新增**手機網頁**，只用來加入房間、參加競賽：不能建房、聊天，也不能使用題庫、練習、紀錄、錯題本。
+  - 伺服器用 JDK 內建的 `com.sun.net.httpserver.HttpServer` 另開一個埠號，設定在 `config/web.properties`；沒有這個檔就不啟動，行為與之前完全相同。
+  - 手機送訊息用 HTTP POST，伺服器推送用 SSE（`text/event-stream`），每則訊息仍是第 2 節的 JSON。伺服器不加新套件；不採用需求第 4 節提到的 WebSocket，因為 JDK 沒有內建 WebSocket 伺服器。
+  - 手機連線實作 `Session`，直接使用既有的 `RoomManager`、`GameManager`；計時、判分、計分、排行榜不變（D-037）。
+  - 訪客：`GUEST_LOGIN {nickname}`，只有手機網頁可用。暱稱 1–32 字元；`userId` 為負數的臨時編號，不寫入資料庫；`username` 為 `guest-N`（一般帳號不能含 `-`，不會重複）。訪客不出現在大廳名單（不送 `CLIENT_JOINED`）。
+  - 訪客加入房間時，暱稱不能和房內其他玩家的顯示名稱相同（不分大小寫），否則回 `NICKNAME_TAKEN`；可以改暱稱後再加入。一般帳號的顯示名稱仍可重複。
+  - 訪客沒有錯題本：競賽結束時不寫入，`GAME_OVER.wrongAdded` 為 0。用帳號登入的手機玩家照現有規則加入錯題本。
+  - 手機只能登入，不能註冊。
+  - `ROOM_STATE` 加上 `joinUrl`（`<web.publicUrl>/join/<房間代碼>`），沒有開手機網頁時為 null。房主的 JavaFX 客戶端用 ZXing core 把它畫成 QR Code，這是唯一新增的套件，只加在 client。
+  - 對外網址由伺服器設定（`web.publicUrl`），不用房主電腦連線的位址，因為手機不一定連得到。沒有設定時自動選一個區網 IPv4 位址，並在啟動時印出。
+  - 手機網頁暫時斷線（例如螢幕關閉）時保留連線 30 秒，期間的訊息先暫存；超過 30 秒視為斷線（`DISCONNECTED`），流程與 Socket 斷線相同。
+- 安全：與 Socket 相同未加密（D-014），只適合校內網路，帳號密碼以明文傳送。連線代碼是 128 位元隨機值。手機網頁最多同時 500 條連線，單次 POST 最多 64 KB。
+- 影響：common（`GUEST_LOGIN`、`NICKNAME_TAKEN`、`RoomState.joinUrl`、`Protocol.isGuest`）、server（新套件 `web`、`RoomManager`、`Room`、`GameManager`、`ServerConfig`、`ServerContext`、`ChatServer`、`ServerMain`、`ClientHandler`）、client（`RoomPane`、`ClientState`、ZXing core）、`config/web.properties.example`、PROTOCOL v0.11、MANUAL 第 6 節。

@@ -63,6 +63,14 @@ public final class Protocol {
     /** 一次 IMPORT_QUESTIONS 最多的題數。 */
     public static final int MAX_IMPORT_QUESTIONS = 200;
 
+    /** 手機網頁訪客的 username 前綴（v0.11，D-046）；一般帳號不能含「-」，所以不會重複。 */
+    public static final String GUEST_USERNAME_PREFIX = "guest-";
+
     private Protocol() {
+    }
+
+    /** 這個 userId 是否為手機網頁的訪客（負數，不存在資料庫中，D-046）。 */
+    public static boolean isGuest(long userId) {
+        return userId < 0;
     }
 }

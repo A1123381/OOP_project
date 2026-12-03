@@ -24,6 +24,8 @@ public enum ErrorCode {
     NOT_IN_ROOM,
     NOT_ROOM_OWNER,
     PLAYER_NOT_FOUND,
+    /** 訪客的暱稱與房內其他玩家相同（v0.11）。 */
+    NICKNAME_TAKEN,
 
     // 題庫
     SUBJECT_NOT_FOUND,
